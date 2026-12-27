@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { LogOut, User, Settings, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useNavigate } from "react-router-dom";
+import { LogOut, Settings, Sparkles, UserRound } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/contexts/auth-context";
-import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { RobustAvatar, getInitials } from "@/components/robust-avatar";
 
@@ -20,66 +19,61 @@ export function UserProfile() {
 
   if (!user) return null;
 
-  // Debug avatar
-  console.log("👤 UserProfile - User data:", user);
-  console.log("🖼️ UserProfile - Avatar URL:", user.avatar);
+  const name = user.displayName || user.username;
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
-      logout();
-      toast.success("Logged out successfully!");
-    } catch (error) {
-      toast.error("Failed to logout");
+      await logout();
+      toast.success("Signed out");
+    } catch {
+      toast.error("Couldn't sign out. Try again.");
     } finally {
       setIsLoggingOut(false);
     }
   };
 
-
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-10 w-10 rounded-full">
-          <RobustAvatar
-            src={user.avatar}
-            fallback={getInitials(user.displayName || user.username)}
-            alt="User Avatar"
-            size="md"
-          />
-        </Button>
+      <DropdownMenuTrigger
+        className="pressable rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        aria-label={`Account menu for ${name}`}
+      >
+        <RobustAvatar src={user.avatar} fallback={getInitials(name)} alt="" size="sm" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="end" forceMount>
-        <div className="flex items-center justify-start gap-2 p-2">
-          <div className="flex flex-col space-y-1 leading-none">
-            <p className="font-medium">{user.displayName || user.username}</p>
-            <p className="w-[200px] truncate text-sm text-muted-foreground">
+      <DropdownMenuContent className="w-64" align="end">
+        <div className="flex items-center gap-3 px-3 pb-2.5 pt-2">
+          <RobustAvatar src={user.avatar} fallback={getInitials(name)} alt="" size="md" />
+          <div className="min-w-0">
+            <p className="truncate text-[0.9375rem] font-semibold">{name}</p>
+            <p className="truncate text-[0.8125rem] text-foreground-secondary">
               {user.email}
             </p>
             {user.isDemo && (
-              <div className="flex items-center gap-1 text-xs text-yellow-600 dark:text-yellow-400">
-                <Sparkles className="w-3 h-3" />
-                Demo Account
-              </div>
+              <p className="mt-0.5 flex items-center gap-1 text-[0.75rem] text-warning">
+                <Sparkles className="h-3 w-3" />
+                Demo account
+              </p>
             )}
           </div>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => navigate('/profile')}>
-          <User className="mr-2 h-4 w-4" />
-          <span>Profile</span>
+        <DropdownMenuItem onSelect={() => navigate("/profile")}>
+          <UserRound className="text-foreground-secondary" />
+          Profile
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate('/settings')}>
-          <Settings className="mr-2 h-4 w-4" />
-          <span>Settings</span>
+        <DropdownMenuItem onSelect={() => navigate("/settings")}>
+          <Settings className="text-foreground-secondary" />
+          Settings
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="cursor-pointer text-red-600 dark:text-red-400"
-          onClick={handleLogout}
+          className="text-destructive focus:text-destructive"
+          onSelect={handleLogout}
           disabled={isLoggingOut}
         >
-          <LogOut className="mr-2 h-4 w-4" />
-          <span>{isLoggingOut ? "Logging out..." : "Log out"}</span>
+          <LogOut />
+          {isLoggingOut ? "Signing out…" : "Sign Out"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

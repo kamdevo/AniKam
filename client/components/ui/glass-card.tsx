@@ -1,38 +1,36 @@
-import { forwardRef } from 'react';
-import { cn } from '@/lib/utils';
+import { forwardRef } from "react";
+import { cn } from "@/lib/utils";
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'hover' | 'glow' | 'elevated';
+  /**
+   * default: opaque grouped surface (content cards)
+   * material: translucent thick material (floating panels)
+   * hover / elevated / glow: kept for compatibility, map to the surface
+   */
+  variant?: "default" | "material" | "hover" | "glow" | "elevated";
   elevation?: 1 | 2 | 3 | 4;
   children: React.ReactNode;
 }
 
+/** Apple-style grouped surface. Depth comes from layering, not borders. */
 const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
-  ({ className, variant = 'default', elevation, children, ...props }, ref) => {
-    // Auto-determine elevation based on variant if not explicitly set
-    const effectiveElevation = elevation || (variant === 'elevated' ? 3 : 2);
-
+  ({ className, variant = "default", elevation: _elevation, children, ...props }, ref) => {
     return (
       <div
         ref={ref}
         className={cn(
-          'glass-card transition-all duration-300',
-          `elevation-${effectiveElevation}`,
-          {
-            'elevation-interactive': variant === 'hover',
-            'animate-glow': variant === 'glow',
-            'elevation-3': variant === 'elevated',
-          },
-          className
+          variant === "material" ? "material-thick rounded-2xl" : "surface",
+          variant === "elevated" && "shadow-float",
+          className,
         )}
         {...props}
       >
         {children}
       </div>
     );
-  }
+  },
 );
 
-GlassCard.displayName = 'GlassCard';
+GlassCard.displayName = "GlassCard";
 
 export { GlassCard };

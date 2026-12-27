@@ -12,16 +12,12 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const location = useLocation();
 
   if (isLoading) {
+    // Same footprint as a page header, so nothing jumps when the session resolves
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto animate-pulse">
-            <span className="text-white font-bold text-2xl">🧩</span>
-          </div>
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-32 mx-auto" />
-            <Skeleton className="h-3 w-24 mx-auto" />
-          </div>
+      <div className="page pt-nav" aria-busy="true" aria-label="Loading">
+        <div className="space-y-3 pb-6 pt-8 sm:pt-12">
+          <Skeleton className="h-10 w-48 rounded-xl" />
+          <Skeleton className="h-4 w-72 max-w-full rounded" />
         </div>
       </div>
     );

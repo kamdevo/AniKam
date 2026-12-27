@@ -1,82 +1,69 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
 
 interface RobustAvatarProps {
   src?: string | null;
   fallback: string;
   alt?: string;
   className?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
 }
 
-export function RobustAvatar({ 
-  src, 
-  fallback, 
-  alt = "Avatar", 
+const sizeClasses = {
+  xs: "h-[22px] w-[22px] text-[0.5625rem]",
+  sm: "h-8 w-8 text-[0.75rem]",
+  md: "h-9 w-9 text-[0.8125rem]",
+  lg: "h-24 w-24 text-[1.75rem]",
+};
+
+/** Avatar that prefers a remote image, then an emoji, then initials. */
+export function RobustAvatar({
+  src,
+  fallback,
+  alt = "Avatar",
   className = "",
-  size = "md" 
+  size = "md",
 }: RobustAvatarProps) {
   const [imageError, setImageError] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
 
-  const sizeClasses = {
-    sm: "h-8 w-8",
-    md: "h-10 w-10", 
-    lg: "h-22 w-22"
-  };
-
-  // Reset error state when src changes
   useEffect(() => {
-    console.log("🖼️ RobustAvatar - src changed:", src);
-    if (src) {
-      setImageError(false);
-      setImageLoaded(false);
-    }
+    setImageError(false);
   }, [src]);
 
-  const handleImageError = () => {
-    console.log("❌ Avatar image failed to load:", src);
-    setImageError(true);
-  };
-
-  const handleImageLoad = () => {
-    console.log("✅ Avatar image loaded successfully:", src);
-    setImageLoaded(true);
-    setImageError(false);
-  };
-
-  // Check if we should show the image - PRIORIDAD a picture de Google
-  const shouldShowImage = src && 
-                         src.startsWith('http') && 
-                         !imageError &&
-                         src.trim() !== "";
+  const isUrl = !!src && /^(https?:|data:)/.test(src.trim());
+  const showImage = isUrl && !imageError;
+  const isEmoji = !!src && !isUrl && src.trim() !== "";
 
   return (
-    <Avatar className={`${sizeClasses[size]} ${className}`}>
-      {shouldShowImage && (
+    <Avatar className={cn(sizeClasses[size], "ring-1 ring-white/10", className)}>
+      {showImage && (
         <AvatarImage
-          src={src}
+          src={src!}
           alt={alt}
           className="object-cover"
-          onError={handleImageError}
-          onLoad={handleImageLoad}
-          // Add cache busting for Google images
-          crossOrigin="anonymous"
+          onError={() => setImageError(true)}
           referrerPolicy="no-referrer"
         />
       )}
-      <AvatarFallback className="bg-primary text-white text-sm font-medium">
-        {/* Show emoji if it's not a URL, otherwise show initials */}
-        {src && !src.startsWith('http') ? src : fallback}
+      <AvatarFallback
+        className={cn(
+          "font-semibold text-white",
+          isEmoji ? "bg-white/[0.1]" : "bg-gradient-to-br from-primary to-[hsl(280_80%_55%)]",
+        )}
+      >
+        <span className={cn(isEmoji && "text-[1.25em] leading-none")}>
+          {isEmoji ? src : fallback}
+        </span>
       </AvatarFallback>
     </Avatar>
   );
 }
 
-// Helper function to get initials
 export function getInitials(name: string): string {
-  return name
+  return (name || "?")
     .split(" ")
+    .filter(Boolean)
     .map((word) => word[0])
     .join("")
     .toUpperCase()

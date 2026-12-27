@@ -15,6 +15,8 @@ const mapStatus = (jikanStatus: string, airing: boolean): Status => {
     case 'upcoming':
       return 'upcoming';
     case 'hiatus':
+    case 'on hiatus':
+      return 'hiatus';
     case 'discontinued':
       return 'completed'; // Treat as completed for now
     default:
@@ -37,6 +39,7 @@ const mapGenres = (jikanGenres: Array<{ name: string }>): Genre[] => {
     'Slice of Life': 'Slice of Life',
     'Sports': 'Sports',
     'Supernatural': 'Supernatural',
+    'Suspense': 'Suspense',
     'Thriller': 'Thriller',
     'Mystery': 'Mystery',
     'Historical': 'Historical',
@@ -87,9 +90,6 @@ const mapPlatforms = (licensors: Array<{ name: string }>): string[] => {
     .slice(0, 5); // Limit to 5 platforms
 
   // Add default platforms if none found
-  if (platforms.length === 0) {
-    return ['Crunchyroll', 'MyAnimeList'];
-  }
 
   return platforms;
 };
@@ -136,8 +136,25 @@ const extractTags = (
   return tags.slice(0, 8); // Limit to 8 tags
 };
 
+/** YouTube id of a trailer (Jikan sometimes only fills in embed_url) */
+function youtubeId(trailer: { youtube_id: string | null; embed_url: string | null } | null | undefined) {
+  if (!trailer) return undefined;
+  if (trailer.youtube_id) return trailer.youtube_id;
+  const match = trailer.embed_url?.match(/embed\/([\w-]{6,})/);
+  return match?.[1];
+}
+
+/** First ~200 characters of a synopsis, cut at a word, without MAL's credit line */
+function summarize(synopsis: string | null | undefined, max = 200): string {
+  if (!synopsis) return '';
+  const clean = synopsis.replace(/\s*\[Written by MAL Rewrite\]\s*$/i, '').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).replace(/[,;:.\s]+$/, '') + '…';
+}
+
 export function adaptJikanToAnimeMedia(jikanAnime: JikanAnime): AnimeMedia {
-  const releaseYear = jikanAnime.aired?.prop?.from?.year || jikanAnime.year || new Date().getFullYear();
+  const releaseYear = jikanAnime.aired?.prop?.from?.year || jikanAnime.year || 0;
   const endYear = jikanAnime.aired?.prop?.to?.year || undefined;
 
   return {
@@ -145,7 +162,7 @@ export function adaptJikanToAnimeMedia(jikanAnime: JikanAnime): AnimeMedia {
     title: jikanAnime.title,
     titleEnglish: jikanAnime.title_english || jikanAnime.title,
     titleJapanese: jikanAnime.title_japanese || undefined,
-    description: jikanAnime.synopsis?.substring(0, 200) + '...' || 'No description available.',
+    description: summarize(jikanAnime.synopsis),
     synopsis: jikanAnime.synopsis || 'No synopsis available.',
     type: jikanAnime.type?.toLowerCase() === 'tv' ? 'anime' : 'anime', // For now, everything is anime
     status: mapStatus(jikanAnime.status, jikanAnime.airing),
@@ -159,7 +176,7 @@ export function adaptJikanToAnimeMedia(jikanAnime: JikanAnime): AnimeMedia {
     popularity: jikanAnime.popularity || 0,
     coverImage: jikanAnime.images.jpg.large_image_url || jikanAnime.images.jpg.image_url,
     bannerImage: jikanAnime.images.jpg.large_image_url || jikanAnime.images.jpg.image_url,
-    trailer: jikanAnime.trailer?.youtube_id || undefined,
+    trailer: youtubeId(jikanAnime.trailer),
     studio: jikanAnime.studios[0]?.name || undefined,
     author: jikanAnime.producers[0]?.name || undefined,
     director: undefined, // JIKAN doesn't provide director info directly
@@ -167,13 +184,21 @@ export function adaptJikanToAnimeMedia(jikanAnime: JikanAnime): AnimeMedia {
     platforms: mapPlatforms(jikanAnime.licensors),
     tags: extractTags(jikanAnime.themes, jikanAnime.demographics, jikanAnime.source),
     ageRating: mapAgeRating(jikanAnime.rating),
-    malScore: jikanAnime.score || undefined
+    malScore: jikanAnime.score || undefined,
+    format: jikanAnime.type || undefined,
+    rank: jikanAnime.rank || undefined,
+    members: jikanAnime.members || undefined,
+    scoredBy: jikanAnime.scored_by || undefined,
+    season: jikanAnime.season && jikanAnime.year
+      ? `${jikanAnime.season.charAt(0).toUpperCase()}${jikanAnime.season.slice(1)} ${jikanAnime.year}`
+      : undefined,
+    airedText: jikanAnime.aired?.string || undefined
   };
 }
 
 // Adapter for manga
 export function adaptJikanMangaToAnimeMedia(jikanManga: JikanManga): AnimeMedia {
-  const releaseYear = jikanManga.published?.prop?.from?.year || new Date().getFullYear();
+  const releaseYear = jikanManga.published?.prop?.from?.year || 0;
   const endYear = jikanManga.published?.prop?.to?.year || undefined;
 
   return {
@@ -181,15 +206,15 @@ export function adaptJikanMangaToAnimeMedia(jikanManga: JikanManga): AnimeMedia 
     title: jikanManga.title,
     titleEnglish: jikanManga.title_english || jikanManga.title,
     titleJapanese: jikanManga.title_japanese || undefined,
-    description: jikanManga.synopsis?.substring(0, 200) + '...' || 'No description available.',
+    description: summarize(jikanManga.synopsis),
     synopsis: jikanManga.synopsis || 'No synopsis available.',
     type: 'manga',
     status: mapStatus(jikanManga.status, jikanManga.publishing),
     genres: mapGenres([...jikanManga.genres, ...jikanManga.explicit_genres]),
     releaseYear,
     endYear,
-    episodes: jikanManga.chapters || undefined,
-    seasons: jikanManga.volumes || undefined,
+    chapters: jikanManga.chapters || undefined,
+    volumes: jikanManga.volumes || undefined,
     duration: undefined, // Manga doesn't have duration
     rating: jikanManga.score || 0,
     popularity: jikanManga.popularity || 0,
@@ -200,10 +225,15 @@ export function adaptJikanMangaToAnimeMedia(jikanManga: JikanManga): AnimeMedia 
     author: jikanManga.authors[0]?.name || undefined,
     director: undefined, // Manga doesn't have directors
     source: undefined, // Manga is the source
-    platforms: ['MyAnimeList', 'MangaPlus', 'Viz Media'], // Default manga platforms
+    platforms: [],
     tags: extractTags(jikanManga.themes, jikanManga.demographics, 'Manga'),
-    ageRating: 'Not Rated', // Manga doesn't have age ratings in JIKAN
-    malScore: jikanManga.score || undefined
+    ageRating: '',
+    malScore: jikanManga.score || undefined,
+    format: jikanManga.type || undefined,
+    rank: jikanManga.rank || undefined,
+    members: jikanManga.members || undefined,
+    scoredBy: jikanManga.scored_by || undefined,
+    airedText: jikanManga.published?.string || undefined
   };
 }
 

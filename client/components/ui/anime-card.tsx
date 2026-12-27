@@ -1,212 +1,206 @@
-import { useNavigate } from "react-router-dom";
-import { Star, Play, BookOpen, Heart, Plus, Check } from "lucide-react";
-import {
-  AnimeMedia,
-  getUserStatusColor,
-  getUserStatusLabel,
-} from "@shared/anime";
-import { LibraryStorage } from "@/lib/library-storage";
-import { AuthRequiredWrapper } from "../auth-required-wrapper";
-import { GlassCard } from "./glass-card";
-import { Button } from "./button";
-import { Badge } from "./badge";
+import { useRef } from "react";
+import { motion } from "framer-motion";
+import { ChevronRight, Star } from "lucide-react";
+import type { AnimeMedia } from "@shared/anime";
+import { TransitionLink } from "@/components/transition-link";
+import { useLibraryItem } from "@/hooks/use-library";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { spring } from "@/lib/motion";
+import {
+  libraryStatusLabel,
+  mediaHref,
+  mediaKey,
+  mediaMeta,
+  statusDot,
+} from "@/lib/media";
+import { FadeImage } from "./fade-image";
+
+const MotionLink = motion.create(TransitionLink);
 
 interface AnimeCardProps {
   anime: AnimeMedia;
+  /** Kept for API compatibility with existing callers */
   onStatusChange?: (id: string, status: string) => void;
   onToggleFavorite?: (id: string) => void;
   className?: string;
+  style?: React.CSSProperties;
+  /** Load eagerly (first row above the fold) */
+  priority?: boolean;
 }
 
-export function AnimeCard({
-  anime,
-  onStatusChange,
-  onToggleFavorite,
-  className,
-}: AnimeCardProps) {
-  const navigate = useNavigate();
-  const libraryItem = LibraryStorage.getLibraryItem(anime.id);
-  const isInLibrary = LibraryStorage.isInLibrary(anime.id);
+/** Live library state for a card (updates the moment it changes anywhere) */
+function useLibraryState(anime: AnimeMedia) {
+  const item = useLibraryItem(anime);
+  const status = item?.userStatus ?? anime.userStatus;
+  const progress = item?.userProgress ?? anime.userProgress ?? 0;
+  const total = anime.episodes || anime.chapters || 0;
+  return { status, progress, total };
+}
 
-  const handleCardClick = () => {
-    const route =
-      anime.type === "manga" ? `/manga/${anime.id}` : `/anime/${anime.id}`;
-    navigate(route);
-  };
+const posterVariants = {
+  rest: { scale: 1 },
+  hover: { scale: 1.035 },
+  press: { scale: 0.97 },
+};
+
+/**
+ * Poster card. The whole card is one link (keyboard and screen-reader
+ * friendly); the poster lifts on hover and compresses on pointer-down
+ * with a critically damped spring, so it can be re-targeted at any time.
+ * Opening it morphs the poster into the detail page (View Transition) and
+ * hands the already-known data over so the detail screen paints instantly.
+ */
+export function AnimeCard({ anime, className, style, priority }: AnimeCardProps) {
+  const { status, progress, total } = useLibraryState(anime);
+  const posterRef = useRef<HTMLDivElement>(null);
+  const meta = mediaMeta(anime);
+  const showProgress =
+    (status === "watching" || status === "reading") && total > 0 && progress > 0;
 
   return (
-    <AuthRequiredWrapper
-      onSuccess={() => {
-        toast.success("Added to library!");
-      }}
+    <MotionLink
+      to={mediaHref(anime)}
+      state={{ media: anime }}
+      vt="detail"
+      sharedElement={() => posterRef.current}
+      initial="rest"
+      animate="rest"
+      whileHover="hover"
+      whileTap="press"
+      className={cn("group block rounded-xl focus-visible:outline-none", className)}
+      style={style}
     >
-      {({ executeAction, isAuthenticated }) => {
-        const handleStatusChange = (newStatus: string) => {
-          const performAction = () => {
-            if (isInLibrary) {
-              LibraryStorage.updateStatus(anime.id, newStatus as any);
-            } else {
-              LibraryStorage.addToLibrary(anime, newStatus as any);
-            }
-            onStatusChange?.(anime.id, newStatus);
-          };
+      <motion.div
+        ref={posterRef}
+        data-vt-poster={mediaKey(anime)}
+        variants={posterVariants}
+        transition={spring.default}
+        className="relative aspect-[2/3] overflow-hidden rounded-xl bg-white/[0.06] shadow-poster transition-shadow duration-300 group-hover:shadow-poster-lift"
+      >
+        <FadeImage
+          src={anime.coverImage}
+          alt=""
+          loading={priority ? "eager" : "lazy"}
+          className="h-full w-full object-cover"
+        />
 
-          // Si el usuario está autenticado o ya tiene el item en biblioteca, ejecutar directamente
-          if (isAuthenticated || isInLibrary) {
-            performAction();
-          } else {
-            // Si no está autenticado, requerir autenticación
-            executeAction(performAction);
-          }
-        };
+        {/* Light catching the edge + focus ring */}
+        <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/[0.08] group-focus-visible:ring-2 group-focus-visible:ring-ring" />
 
-        return (
-          <GlassCard
-            variant="hover"
-            className={cn(
-              "group relative overflow-hidden cursor-pointer h-[420px] flex flex-col",
-              className
-            )}
-            onClick={handleCardClick}
-          >
-            {/* Cover Image */}
-            <div className="relative h-[280px] overflow-hidden flex-shrink-0">
-              <img
-                src={anime.coverImage}
-                alt={anime.title}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
-                loading="lazy"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.src = "/placeholder.svg";
-                }}
-              />
+        {anime.rating > 0 && (
+          <div className="material-chip absolute right-2 top-2 flex items-center gap-1 rounded-full px-2 py-[3px] text-[0.6875rem] font-semibold text-white">
+            <Star className="h-3 w-3 fill-[#ffd60a] text-[#ffd60a]" />
+            <span className="tabular">{anime.rating.toFixed(1)}</span>
+          </div>
+        )}
 
-              {/* Gradient overlay */}
-              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        {status && (
+          <div className="material-chip absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full px-2 py-[3px] text-[0.6875rem] font-medium text-white">
+            <span className={cn("h-1.5 w-1.5 rounded-full", statusDot[status])} />
+            {libraryStatusLabel(status, anime.type)}
+          </div>
+        )}
 
-              {/* Format icon */}
-              <div className="absolute top-2 left-2">
-                <Badge
-                  variant={anime.type === "anime" ? "default" : "secondary"}
-                  className="text-xs px-2 py-0.5 bg-black/60 text-white border-0 backdrop-blur-sm"
-                >
-                  {anime.type === "anime" ? (
-                    <Play className="w-3 h-3 mr-1" />
-                  ) : (
-                    <BookOpen className="w-3 h-3 mr-1" />
-                  )}
-                  {anime.type.toUpperCase()}
-                </Badge>
-              </div>
+        {showProgress && (
+          <div className="absolute inset-x-2 bottom-0 h-[3px] overflow-hidden rounded-full bg-white/20">
+            <div
+              className="h-full rounded-full bg-white"
+              style={{ width: `${Math.min(100, (progress / total) * 100)}%` }}
+            />
+          </div>
+        )}
+      </motion.div>
 
-              {/* Status badge */}
-              {(libraryItem?.userStatus || anime.userStatus) && (
-                <div className="absolute top-2 left-2 mt-8">
-                  <Badge
-                    variant="outline"
-                    className="text-xs px-2 py-0.5 border-0 backdrop-blur-sm"
-                    style={{
-                      backgroundColor: `${getUserStatusColor(libraryItem?.userStatus || anime.userStatus!)}20`,
-                      color: getUserStatusColor(
-                        libraryItem?.userStatus || anime.userStatus!
-                      ),
-                      borderColor: getUserStatusColor(
-                        libraryItem?.userStatus || anime.userStatus!
-                      ),
-                    }}
-                  >
-                    {getUserStatusLabel(
-                      libraryItem?.userStatus || anime.userStatus!
-                    )}
-                  </Badge>
-                </div>
-              )}
+      <div className="mt-2.5 px-0.5">
+        <h3 className="type-subhead line-clamp-1 font-medium text-foreground">
+          {anime.title}
+        </h3>
+        {meta && (
+          <p className="type-caption mt-0.5 line-clamp-1 text-foreground-secondary">
+            {meta}
+          </p>
+        )}
+      </div>
+    </MotionLink>
+  );
+}
 
-              {/* Rating */}
-              <div className="absolute top-2 right-2">
-                <div className="flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-full px-2 py-1">
-                  <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                  <span className="text-xs text-white font-medium">
-                    {anime.rating}
-                  </span>
-                </div>
-              </div>
-            </div>
+/** Top-chart card: outlined rank numeral tucked against the poster. */
+export function RankedAnimeCard({
+  anime,
+  rank,
+  className,
+}: {
+  anime: AnimeMedia;
+  rank: number;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-end", className)}>
+      <span
+        aria-hidden="true"
+        className="type-display -mr-3 mb-11 select-none font-bold leading-[0.78] text-transparent [-webkit-text-stroke:2px_hsl(0_0%_100%/0.28)] [font-size:clamp(4.5rem,6vw,6.5rem)] [letter-spacing:-0.06em]"
+      >
+        {rank}
+      </span>
+      <AnimeCard anime={anime} className="relative w-full min-w-0" />
+    </div>
+  );
+}
 
-            {/* Content */}
-            <div className="p-3 flex-1 flex flex-col justify-between min-h-0">
-              <div className="space-y-2">
-                <div>
-                  <h3 className="font-semibold text-sm line-clamp-2 group-hover:text-primary transition-colors">
-                    {anime.title}
-                  </h3>
-                  {anime.titleEnglish && anime.titleEnglish !== anime.title && (
-                    <p className="text-xs text-muted-foreground line-clamp-1 mt-1">
-                      {anime.titleEnglish}
-                    </p>
-                  )}
-                </div>
+/** Dense row for list layouts, grouped inside a `.surface` container. */
+export function AnimeListRow({ anime }: { anime: AnimeMedia }) {
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const meta = mediaMeta(anime);
+  const genres = anime.genres.slice(0, 3).join(", ");
 
-                <div className="flex flex-wrap gap-1">
-                  {anime.genres.slice(0, 2).map((genre) => (
-                    <Badge
-                      key={genre}
-                      variant="outline"
-                      className="text-xs px-2 py-0.5 border-0 text-primary/80"
-                    >
-                      {genre}
-                    </Badge>
-                  ))}
-                  {anime.genres.length > 2 && (
-                    <Badge
-                      variant="outline"
-                      className="text-xs px-2 py-0.5 border-muted text-muted-foreground"
-                    >
-                      +{anime.genres.length - 2}
-                    </Badge>
-                  )}
-                </div>
+  return (
+    <TransitionLink
+      to={mediaHref(anime)}
+      state={{ media: anime }}
+      vt="detail"
+      sharedElement={() => thumbRef.current}
+      className="group/row pressable flex items-stretch pl-3 transition-colors hover:bg-white/[0.035] focus-visible:bg-white/[0.06] focus-visible:outline-none sm:pl-4"
+    >
+      <div className="shrink-0 py-3">
+        <div
+          ref={thumbRef}
+          data-vt-poster={mediaKey(anime)}
+          className="relative aspect-[2/3] w-14 overflow-hidden rounded-lg bg-white/[0.06] sm:w-16"
+        >
+          <FadeImage
+            src={anime.coverImage}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-white/[0.08]" />
+        </div>
+      </div>
 
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{anime.releaseYear}</span>
-                  <span>
-                    {anime.episodes
-                      ? `${anime.episodes} eps`
-                      : `${anime.chapters} ch`}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                {/* Progress bar for user's current status */}
-                {(libraryItem?.userStatus === "watching" ||
-                  libraryItem?.userStatus === "reading" ||
-                  anime.userStatus === "watching" ||
-                  anime.userStatus === "reading") &&
-                  (libraryItem?.userProgress || anime.userProgress) && (
-                    <div className="space-y-1">
-                      <div className="w-full bg-muted rounded-full h-1.5">
-                        <div
-                          className="bg-primary h-1.5 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${((libraryItem?.userProgress || anime.userProgress || 0) / (anime.episodes || anime.chapters || 1)) * 100}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {libraryItem?.userProgress || anime.userProgress} /{" "}
-                        {anime.episodes || anime.chapters}
-                      </div>
-                    </div>
-                  )}
-              </div>
-            </div>
-          </GlassCard>
-        );
-      }}
-    </AuthRequiredWrapper>
+      {/* Separator is inset to the text column, like an iOS list */}
+      <div className="ml-3 flex min-w-0 flex-1 items-center gap-3 border-t border-white/[0.06] py-3 pr-3 group-first/row:border-t-0 sm:ml-4 sm:pr-4">
+        <div className="min-w-0 flex-1">
+          <h3 className="type-callout line-clamp-1 font-semibold text-foreground">
+            {anime.title}
+          </h3>
+          <p className="type-footnote mt-0.5 line-clamp-1 text-foreground-secondary">
+            {[meta, genres].filter(Boolean).join(" · ")}
+          </p>
+          {anime.description && (
+            <p className="type-footnote mt-1 line-clamp-2 hidden text-foreground-tertiary sm:block">
+              {anime.description}
+            </p>
+          )}
+        </div>
+        {anime.rating > 0 && (
+          <div className="type-subhead tabular flex shrink-0 items-center gap-1 font-medium text-foreground-secondary">
+            <Star className="h-3.5 w-3.5 fill-[#ffd60a] text-[#ffd60a]" />
+            {anime.rating.toFixed(1)}
+          </div>
+        )}
+        <ChevronRight className="h-4 w-4 shrink-0 text-foreground-tertiary" />
+      </div>
+    </TransitionLink>
   );
 }
