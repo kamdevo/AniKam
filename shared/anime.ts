@@ -7,7 +7,7 @@ export type UserStatus = 'watching' | 'reading' | 'completed' | 'paused' | 'plan
 export type Genre = 
   | 'Action' | 'Adventure' | 'Comedy' | 'Drama' | 'Fantasy' 
   | 'Horror' | 'Romance' | 'Sci-Fi' | 'Slice of Life' | 'Sports'
-  | 'Supernatural' | 'Thriller' | 'Mystery' | 'Historical'
+  | 'Supernatural' | 'Suspense' | 'Thriller' | 'Mystery' | 'Historical'
   | 'Psychological' | 'Mecha' | 'Music' | 'School';
 
 export interface AnimeMedia {
@@ -42,6 +42,13 @@ export interface AnimeMedia {
   tags: string[]; // Additional tags
   ageRating: string; // PG-13, R, etc.
   malScore?: number; // MyAnimeList score
+  format?: string; // TV, Movie, OVA, Manga, Light Novel…
+  rank?: number; // MyAnimeList score rank
+  members?: number; // MyAnimeList members
+  scoredBy?: number;
+  season?: string; // "Fall 2025"
+  airedText?: string; // "Oct 6, 2025 to ?"
+  volumes?: number; // For manga
 }
 
 // Mock data for popular anime and manga

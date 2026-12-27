@@ -27,8 +27,8 @@ export function AnimeCard({
   className,
 }: AnimeCardProps) {
   const navigate = useNavigate();
-  const libraryItem = LibraryStorage.getLibraryItem(anime.id);
-  const isInLibrary = LibraryStorage.isInLibrary(anime.id);
+  const libraryItem = LibraryStorage.getLibraryItem(anime);
+  const isInLibrary = LibraryStorage.isInLibrary(anime);
 
   const handleCardClick = () => {
     const route =
@@ -46,7 +46,7 @@ export function AnimeCard({
         const handleStatusChange = (newStatus: string) => {
           const performAction = () => {
             if (isInLibrary) {
-              LibraryStorage.updateStatus(anime.id, newStatus as any);
+              LibraryStorage.updateStatus(anime, newStatus as any);
             } else {
               LibraryStorage.addToLibrary(anime, newStatus as any);
             }

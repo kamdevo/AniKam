@@ -1,15 +1,30 @@
-// JIKAN API v4 - Unofficial MyAnimeList API
-// Documentation: https://docs.api.jikan.moe/
+// MyAnimeList data in the Jikan v4 format.
+//
+// The public Jikan API (api.jikan.moe) shut down on October 1, 2026:
+// https://github.com/jikan-me/jikan-rest/issues/613
+// Tenrai is one of the replacements its author recommends. It returns the same
+// Jikan v4 fields, so only the base URL changes. To use another compatible
+// server (a self-hosted Jikan, for example), set VITE_ANIME_API_URL.
+// Documentation: https://api.tenrai.org/documentation
 
-import {
-  networkMonitor,
-  isNetworkError,
-  getNetworkErrorMessage,
-} from "@/lib/network-utils";
+import { getNetworkErrorMessage } from "@/lib/network-utils";
 
-const JIKAN_BASE_URL = "https://api.jikan.moe/v4";
+const API_BASE_URL = (
+  import.meta.env.VITE_ANIME_API_URL || "https://api.tenrai.org/v1"
+).replace(/\/+$/, "");
 
-// Rate limiting: JIKAN has strict rate limits (3 requests per second, 60 per minute)
+/** An HTTP error from the API, keeping the status so callers can react to it */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+// Rate limits: 4 requests per second and 120 per minute, per IP address
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Simple request queue to manage rate limiting
@@ -17,7 +32,7 @@ class RequestQueue {
   private queue: Array<() => Promise<any>> = [];
   private processing = false;
   private lastRequestTime = 0;
-  private minDelay = 1000; // 1 second between requests to be safe
+  private minDelay = 500; // Two requests per second stays within both limits
 
   async add<T>(requestFn: () => Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -423,77 +438,54 @@ class JikanAPI {
     }
 
     return requestQueue.add(async () => {
-      let lastError: Error | null = null;
+      let lastError = new Error("Unknown error");
 
       for (let attempt = 1; attempt <= retries; attempt++) {
-        try {
-          // Add timeout to fetch request
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        let waitTime = 2000 * attempt;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-          const response = await fetch(`${JIKAN_BASE_URL}${endpoint}`, {
+        try {
+          // No custom headers: they would add a CORS preflight to every call
+          const response = await fetch(`${API_BASE_URL}${endpoint}`, {
             signal: controller.signal,
-            headers: {
-              Accept: "application/json",
-              "User-Agent": "AniKam/1.0",
-            },
           });
 
-          clearTimeout(timeoutId);
-
-          if (response.status === 429) {
-            // Rate limited, wait longer and retry
-            const waitTime = Math.min(2000 * Math.pow(2, attempt), 15000); // Exponential backoff, max 15s
-            console.warn(
-              `Rate limited, waiting ${waitTime}ms before retry ${attempt}/${retries}`,
-            );
-            await delay(waitTime);
-            continue;
+          if (response.ok) {
+            const data = await response.json();
+            apiCache.set(cacheKey, data);
+            return data;
           }
 
-          if (!response.ok) {
-            throw new Error(
-              `JIKAN API Error: ${response.status} ${response.statusText}`,
-            );
-          }
-
-          const data = await response.json();
-
-          // Cache successful responses
-          apiCache.set(cacheKey, data);
-
-          return data;
-        } catch (error) {
-          lastError = error instanceof Error ? error : new Error(String(error));
-
-          console.error(
-            `JIKAN API Request failed (attempt ${attempt}/${retries}):`,
-            {
-              endpoint,
-              error: lastError.message,
-              attempt,
-              isOnline: navigator.onLine,
-            },
+          lastError = new ApiError(
+            response.status,
+            `Anime API error: ${response.status} ${response.statusText}`.trim(),
           );
+          // Repeating a request the server rejected (404, 400…) can't succeed
+          if (response.status !== 429 && response.status < 500) throw lastError;
 
-          // Check if it's a network error using our utility
-          const isNetError = isNetworkError(lastError);
-
-          if (attempt < retries) {
-            // Use longer waits for network errors
-            const waitTime = isNetError ? 3000 * attempt : 1000 * attempt;
-            console.log(
-              `${isNetError ? "Network error" : "API error"} detected. Waiting ${waitTime}ms before retry...`,
-            );
-            await delay(waitTime);
-          }
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          if (retryAfter > 0) waitTime = Math.min(retryAfter * 1000, 15000);
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          lastError = controller.signal.aborted
+            ? new Error("Request timeout")
+            : error instanceof Error
+              ? error
+              : new Error(String(error));
+        } finally {
+          clearTimeout(timeoutId);
         }
+
+        console.warn(
+          `Anime API request failed (attempt ${attempt}/${retries}): ${endpoint}`,
+          lastError.message,
+        );
+        if (attempt < retries) await delay(waitTime);
       }
 
-      // If all retries failed, provide a more helpful error message
-      const finalError = lastError || new Error("Unknown error");
-      const userFriendlyMessage = getNetworkErrorMessage(finalError);
-      throw new Error(userFriendlyMessage);
+      if (lastError instanceof ApiError) throw lastError;
+      throw new Error(getNetworkErrorMessage(lastError));
     });
   }
 
@@ -514,6 +506,9 @@ class JikanAPI {
       status?: "airing" | "complete" | "upcoming";
       rating?: "g" | "pg" | "pg13" | "r17" | "r" | "rx";
       genres?: string; // comma-separated genre IDs
+      start_date?: string; // YYYY-MM-DD
+      end_date?: string; // YYYY-MM-DD
+      sfw?: boolean;
       order_by?:
         | "mal_id"
         | "title"
@@ -550,6 +545,7 @@ class JikanAPI {
     params: {
       type?: "tv" | "movie" | "ova" | "special" | "ona" | "music";
       filter?: "airing" | "upcoming" | "bypopularity" | "favorite";
+      sfw?: boolean;
       page?: number;
       limit?: number;
     } = {},
@@ -604,6 +600,7 @@ class JikanAPI {
   // Get current season
   async getCurrentSeason(
     params: {
+      sfw?: boolean;
       page?: number;
       limit?: number;
     } = {},
@@ -658,6 +655,9 @@ class JikanAPI {
         | "discontinued"
         | "upcoming";
       genres?: string; // comma-separated genre IDs
+      start_date?: string; // YYYY-MM-DD
+      end_date?: string; // YYYY-MM-DD
+      sfw?: boolean;
       order_by?:
         | "mal_id"
         | "title"

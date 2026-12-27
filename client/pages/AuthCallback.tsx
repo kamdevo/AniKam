@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/auth-context";
+import { ShieldAlert } from "lucide-react";
 import { AuthLoading } from "@/components/auth-loading";
+import { EmptyState } from "@/components/ui/page-header";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
   const { user, isLoading } = useAuth();
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string>("Procesando autenticación...");
+  const [status, setStatus] = useState<string>("Signing you in…");
   const [sessionProcessed, setSessionProcessed] = useState(false);
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export default function AuthCallback() {
 
     const handleCallback = async () => {
       try {
-        setStatus("Procesando código de autenticación...");
+        setStatus("Verifying your sign-in…");
         
         // Usar el método correcto de Supabase para intercambiar el código por una sesión
         console.log("🔵 Intercambiando código por sesión...");
@@ -29,7 +31,7 @@ export default function AuthCallback() {
         if (error) {
           console.error("❌ AuthCallback: Error intercambiando código:", error);
           setError(error.message);
-          setStatus("Error en la autenticación");
+          setStatus("Sign-in failed");
           timeoutId = setTimeout(() => {
             if (mounted) navigate("/", { replace: true });
           }, 3000);
@@ -39,14 +41,14 @@ export default function AuthCallback() {
         if (data.session) {
           console.log("✅ AuthCallback: Sesión obtenida exitosamente");
           console.log("✅ Usuario:", data.session.user.email);
-          setStatus("¡Autenticación exitosa! Configurando perfil...");
+          setStatus("Setting up your profile…");
           setSessionProcessed(true);
           
           // No redirigir aquí, esperar a que el auth context procese el usuario
         } else {
           console.log("⚠️ AuthCallback: No se pudo obtener sesión");
-          setError("No se pudo completar la autenticación");
-          setStatus("Error en la autenticación");
+          setError("We couldn’t complete your sign-in.");
+          setStatus("Sign-in failed");
           timeoutId = setTimeout(() => {
             if (mounted) navigate("/", { replace: true });
           }, 3000);
@@ -54,7 +56,7 @@ export default function AuthCallback() {
       } catch (err: any) {
         console.error("❌ AuthCallback: Error inesperado:", err);
         setError(err.message);
-        setStatus("Error inesperado");
+        setStatus("Something went wrong");
         timeoutId = setTimeout(() => {
           if (mounted) navigate("/", { replace: true });
         }, 3000);
@@ -84,7 +86,7 @@ export default function AuthCallback() {
   useEffect(() => {
     if (sessionProcessed && !isLoading && user) {
       console.log("✅ AuthCallback: Usuario procesado completamente, redirigiendo...");
-      setStatus("¡Completado! Redirigiendo...");
+      setStatus("All set. Taking you back…");
       
       const redirectTimeout = setTimeout(() => {
         navigate("/", { replace: true });
@@ -109,24 +111,13 @@ export default function AuthCallback() {
   // Show error state if there's an error
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-destructive/5 dark:bg-destructive/10">
-        <div className="text-center p-8 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-red-200">
-          <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
-            <span className="text-red-600 text-2xl">⚠️</span>
-          </div>
-          
-          <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-2">
-            Error de Autenticación
-          </h2>
-          
-          <p className="text-gray-600 dark:text-gray-400 mb-4">
-            {error}
-          </p>
-          
-          <p className="text-sm text-gray-500 dark:text-gray-500">
-            Redirigiendo al inicio en breve...
-          </p>
-        </div>
+      <div className="page flex min-h-dvh items-center justify-center">
+        <EmptyState
+          icon={ShieldAlert}
+          tone="error"
+          title="Couldn’t Sign You In"
+          description={<>{error}<br />Taking you back to Discover…</>}
+        />
       </div>
     );
   }
@@ -134,7 +125,7 @@ export default function AuthCallback() {
   // Show success state if user is loaded
   if (sessionProcessed && user) {
     return (
-      <AuthLoading message={`¡Bienvenido de vuelta, ${user.displayName || user.username}! 🎉`} />
+      <AuthLoading message={`Welcome, ${user.displayName || user.username}`} />
     );
   }
 

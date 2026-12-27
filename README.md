@@ -6,7 +6,7 @@
 
 AniKam is a modern, full-stack web application designed for anime and manga enthusiasts. It provides a comprehensive platform for discovering new content, tracking viewing/reading progress, and organizing personal collections. The application combines a sleek, responsive user interface with powerful search and filtering capabilities, making it easy for users to manage their anime and manga libraries.
 
-Built with modern web technologies, the application offers both online functionality through the Jikan API (MyAnimeList's unofficial API) and offline capabilities with fallback data, ensuring users can always access their content.
+Built with modern web technologies, the application offers both online functionality through the Tenrai API (unofficial MyAnimeList data in the Jikan v4 format) and a library stored on the device, so users can always access their content.
 
 ## ✨ Key Features
 
@@ -59,7 +59,7 @@ Built with modern web technologies, the application offers both online functiona
 
 - **Supabase Authentication**: Secure user authentication with PostgreSQL backend
 - **User Profiles**: Persistent user data with Row Level Security
-- **External API Integration**: Jikan API for comprehensive anime/manga data
+- **External API Integration**: Tenrai API (Jikan v4 format) for comprehensive anime/manga data
 - **Local Storage**: Client-side persistence for user preferences and library
 - **Fallback System**: Graceful degradation when external APIs are unavailable
 - **Data Adaptation**: Consistent data models across different API sources
@@ -110,7 +110,7 @@ Built with modern web technologies, the application offers both online functiona
 
 ### **External APIs & Services**
 
-- **Jikan API** - Unofficial MyAnimeList API for anime/manga data
+- **Tenrai API** - Unofficial MyAnimeList API for anime/manga data, compatible with Jikan v4 (the public Jikan API closed on October 1, 2026)
 - **React Three Fiber** - 3D graphics capabilities (for future enhancements)
 - **Simple Parallax JS** - Smooth parallax scrolling effects
 
